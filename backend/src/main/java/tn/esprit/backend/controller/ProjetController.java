@@ -3,6 +3,9 @@ package tn.esprit.backend.controller;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backend.entity.Projet;
+import tn.esprit.backend.dto.ProjetDTO;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.backend.service.IProjetService;
 
 import java.util.List;
@@ -10,18 +13,34 @@ import java.util.List;
 @RestController
 @RequestMapping("/projet")
 @AllArgsConstructor
-@CrossOrigin("*")
+
 public class ProjetController {
 
     IProjetService projetService;
 
     @PostMapping("/add")
-    public Projet addProjet(@RequestBody Projet projet) {
+    public Projet addProjet(@RequestBody ProjetDTO dto) {
+        Projet projet = new Projet();
+        projet.setSujet(dto.sujet());
         return projetService.addProjet(projet);
     }
 
     @PutMapping("/update")
-    public Projet updateProjet(@RequestBody Projet projet) {
+    public Projet updateProjet(@RequestBody ProjetDTO dto) {
+        if (dto.id() == null) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "ID obligatoire");
+        }
+
+        Projet projet =
+            projetService.getProjetById(dto.id());
+
+        if (projet == null) {
+            throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND);
+        }
+
+        projet.setSujet(dto.sujet());
         return projetService.updateProjet(projet);
     }
 
