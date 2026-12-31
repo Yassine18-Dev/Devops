@@ -13,6 +13,7 @@ pipeline {
 
     environment {
         DB_PASSWORD = credentials('db-password')
+        DB_URL = 'jdbc:mysql://127.0.0.1:3307/test_db'
         SONAR_HOST_URL = 'http://localhost:9000'
         IMAGE_REPO = 'yaybz2011/mejrimohamedyassine_gestionprojets'
     }
@@ -123,6 +124,46 @@ pipeline {
                 }
             }
         }
+
+        stage('Deploy Docker Compose') {
+            steps {
+                sh '''
+                    set -eu
+                    export APP_IMAGE="$IMAGE_REPO:$BUILD_NUMBER"
+
+                    docker compose -p devops-appgestiondesprojets config --quiet
+
+                    docker compose -p devops-appgestiondesprojets up -d --wait --wait-timeout 120
+
+                    docker compose -p devops-appgestiondesprojets ps
+                '''
+            }
+        }
+
+        stage('Health Check') {
+            steps {
+                timeout(time: 2, unit: 'MINUTES') {
+                    sh '''
+                        set -eu
+
+                        for i in $(seq 1 20); do
+                            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 4 http://localhost:8081/entreprise/all || true)
+
+                            if [ "$STATUS" = "200" ]; then
+                                echo "Spring Boot API : HTTP 200"
+                                exit 0
+                            fi
+
+                            sleep 3
+                        done
+
+                        echo "Health Check FAILED"
+                        exit 1
+                    '''
+                }
+            }
+        }
+
     }
 
     post {

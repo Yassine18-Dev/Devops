@@ -18,7 +18,7 @@ services:
       retries: 10
 
   backend:
-    image: yaybz2011/mejrimohamedyassine_gestionprojets:1.0
+    image: ${APP_IMAGE:-yaybz2011/mejrimohamedyassine_gestionprojets:1.0}
     restart: unless-stopped
     ports:
       - "8081:8081"
