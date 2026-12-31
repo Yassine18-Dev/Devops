@@ -1,0 +1,43 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD required}
+      MYSQL_DATABASE: test_db
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - devops-network
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" -e 'SELECT 1' test_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: yaybz2011/mejrimohamedyassine_gestionprojets:1.0
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:mysql://mysql:3306/test_db
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD required}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - devops-network
+
+volumes:
+  mysql-data:
+    external: true
+    name: mysql-devops-data
+
+networks:
+  devops-network:
+    driver: bridge
