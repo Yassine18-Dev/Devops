@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -9,16 +8,16 @@ pipeline {
     options {
         skipDefaultCheckout(true)
         disableConcurrentBuilds()
+        timestamps()
     }
 
     environment {
         DB_PASSWORD = credentials('db-password')
-        SONAR_TOKEN = credentials('sonar-token')
         SONAR_HOST_URL = 'http://localhost:9000'
+        IMAGE_REPO = 'yaybz2011/mejrimohamedyassine_gestionprojets'
     }
 
     stages {
-
         stage('Git Checkout') {
             steps {
                 checkout scm
@@ -48,6 +47,12 @@ pipeline {
                     sh './mvnw test'
                 }
             }
+            post {
+                always {
+                    junit testResults: 'backend/target/surefire-reports/*.xml',
+                          allowEmptyResults: true
+                }
+            }
         }
 
         stage('Maven Package') {
@@ -66,16 +71,21 @@ pipeline {
             }
         }
 
-        stage('SonarQube Analysis and Quality Gate') {
+        stage('SonarQube and Quality Gate') {
             steps {
                 dir('backend') {
-                    sh '''
-                    ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
-                    -Dsonar.projectKey=gestion-projets \
-                    -Dsonar.host.url=$SONAR_HOST_URL \
-                    -Dsonar.qualitygate.wait=true \
-                    -Dsonar.qualitygate.timeout=300
-                    '''
+                    withCredentials([
+                        string(credentialsId: 'sonar-token',
+                               variable: 'SONAR_TOKEN')
+                    ]) {
+                        sh '''
+                        ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+                        -Dsonar.projectKey=gestion-projets \
+                        -Dsonar.host.url=$SONAR_HOST_URL \
+                        -Dsonar.qualitygate.wait=true \
+                        -Dsonar.qualitygate.timeout=300
+                        '''
+                    }
                 }
             }
         }
@@ -86,21 +96,42 @@ pipeline {
                                  fingerprint: true
             }
         }
+
+        stage('Docker Build') {
+            steps {
+                sh 'docker build -t "$IMAGE_REPO:$BUILD_NUMBER" backend/'
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                    set +x
+                    export DOCKER_CONFIG=$(mktemp -d)
+                    trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+                    printf '%s' "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
+                    docker push "$IMAGE_REPO:$BUILD_NUMBER"
+                    docker logout
+                    '''
+                }
+            }
+        }
     }
 
     post {
-        always {
-            junit testResults: 'backend/target/surefire-reports/*.xml',
-                  allowEmptyResults: true
-        }
-
         success {
-            echo 'Pipeline SUCCESS'
+            echo 'CI/CD Pipeline SUCCESS'
         }
 
         failure {
-            echo 'Pipeline FAILURE'
+            echo 'CI/CD Pipeline FAILURE'
         }
     }
 }
-
